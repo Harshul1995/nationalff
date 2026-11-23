@@ -37,9 +37,16 @@ All reviews live in `data/reviews.json` (one entry per review, in the order they
 - To add new ones: Google Maps -> your business -> Reviews, copy the new ones, add entries at the top of the file, commit and push.
 
 ## Instagram feed (optional)
-`.github/workflows/update-live-data.yml` runs every 6 hours and writes `data/instagram-feed.json`.
+`.github/workflows/update-live-data.yml` runs when you run it from the Actions tab and writes `data/instagram-feed.json`.
 Add the repo secret `BEHOLD_FEED_URL` (behold.so feed) in GitHub -> Settings -> Secrets and variables -> Actions.
 Without it the Instagram section stays hidden. The Google rating card is static text ("Rated 5 stars on Google").
+
+## Speed and quality notes (what was done, and how to keep it that way)
+- Hero photos are real `<picture>` images in WebP at 3 sizes (phones download the small one); the first one is preloaded. To add or change one: `python3 tools/optimize-image.py photo.jpg name` (instructions inside the script).
+- Pages only load the scripts they use. If you add a feature that needs a library, load it on that page only.
+- Keep new images small: about 1500px wide for heroes, 800px for cards, and add `width`/`height` attributes plus `loading="lazy"` below the first screen (stops the page jumping while loading).
+- Colours: green text and buttons use `--green-ink` / `--green-btn` in `css/enhance.css` so text stays readable (WCAG AA). Keep the bright green for decoration only.
+- Test any change with Google PageSpeed Insights (pagespeed.web.dev) on the live address, on "Mobile".
 
 ## Notes
 - Linux is case-sensitive: keep file names and links identical in case.

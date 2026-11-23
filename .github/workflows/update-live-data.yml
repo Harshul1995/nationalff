@@ -1,6 +1,7 @@
 name: Update Instagram feed
 on:
-  schedule: [{ cron: '0 */6 * * *' }]
+  # Manual only (Actions tab -> Run workflow). Re-enable a schedule here only if you set up the optional Instagram feed:
+  #   schedule: [{ cron: '0 */6 * * *' }]
   workflow_dispatch:
 permissions:
   contents: write
