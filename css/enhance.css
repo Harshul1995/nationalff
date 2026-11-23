@@ -395,3 +395,7 @@ main:focus,[tabindex="-1"]:focus{outline:0;box-shadow:none}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Images carry width/height attributes (so the page does not jump while loading). When a stylesheet sets only one dimension, the other must follow the picture's own shape. */
+img{height:auto}
+#testimonials .testimonial-item .testimonial-img{height:auto}
