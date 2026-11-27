@@ -1,0 +1,3 @@
+Run this once in your repo folder, then commit and push. (Then this file deletes itself.)
+
+git rm -r --ignore-unmatch .user.ini _headers _redirects contactform css/scss-files.txt img/bq/beds.txt img/cc/curt.txt img/cm/cm.txt img/owner-480.jpg img/owner-800.jpg img/sof/sofasofa.txt js/google-reviews.js netlify img/yhs.jpg img/kathan.jpeg img/brij.jpeg img/manan.jpeg DELETE-THESE.txt

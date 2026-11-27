@@ -77,6 +77,9 @@ jQuery(document).ready(function ($) {
     }
   });
 
+  // Coming back with the browser's Back button restores the page exactly as it was left: never bring the menu back open
+  window.addEventListener('pageshow', function (e) { if (e.persisted && window.nrhCloseNav) window.nrhCloseNav(); });
+
   // Intro carousel: the picture itself is part of the page (fast to discover, responsive); only the indicators are built here
   var introCarousel = $('.carousel'), introCarouselIndicators = $('.carousel-indicators');
   introCarousel.find('.carousel-inner').children('.carousel-item').each(function (index) {

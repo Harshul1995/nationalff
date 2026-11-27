@@ -48,6 +48,20 @@ Without it the Instagram section stays hidden. The Google rating card is static 
 - Colours: green text and buttons use `--green-ink` / `--green-btn` in `css/enhance.css` so text stays readable (WCAG AA). Keep the bright green for decoration only.
 - Test any change with Google PageSpeed Insights (pagespeed.web.dev) on the live address, on "Mobile".
 
+## Security
+This is a static site: there is no server, database, admin login or user accounts to attack, which removes most of what hackers go after. On top of that:
+- A strict **Content Security Policy** (a `<meta>` tag on every page) only lets the site run its own scripts and talk to the few services it uses (Google Fonts, Google Maps, the Google form mailer, FormSubmit/EmailJS). Injected or third-party scripts are refused. If you add a new outside service, edit `tools/csp.txt` and run `python3 tools/update-csp.py`.
+- Referrer policy, a clickjacking guard (`js/frame-guard.js`) and `rel="noopener"` on outside links.
+- The form mailer (`tools/apps-script-mailer.gs`) checks and size-limits everything, blocks email-header tricks and link spam, ignores double-sends, and caps emails to 5/minute, 25/hour, 80/day. After changing it: Apps Script -> Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy (the address stays the same).
+- No passwords, keys or tokens are stored in this repo. Keep it that way.
+
+**What protects you most is YOUR ACCOUNTS (do these):**
+1. GitHub: turn on two-factor authentication (Settings -> Password and authentication); Settings -> Pages: "Enforce HTTPS" ticked; repo Settings -> Branches: protect `main` (block force pushes).
+2. GoDaddy: turn on two-step verification, enable the domain lock, keep auto-renew on.
+3. The Google account that owns the form script, and the Yahoo mailbox that receives enquiries: turn on two-step verification and use unique passwords.
+4. Never share these logins; remove anyone you no longer work with.
+Known item: jQuery 3.2.1 / Bootstrap 4.0.0 in `lib/` are old (public weaknesses need attacker-controlled text on the page, which this site never has, and the policy blocks the rest). Upgrade them together in a test copy and check every page before publishing.
+
 ## Notes
 - Linux is case-sensitive: keep file names and links identical in case.
 - `pp.htm` / `term.htm` are redirect stubs for old URLs from the previous ASP.NET site.

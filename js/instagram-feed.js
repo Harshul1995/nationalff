@@ -4,7 +4,8 @@ var ctl=window.AbortController?new AbortController():null, to=setTimeout(functio
 fetch('data/instagram-feed.json?'+Math.floor(Date.now()/3600000),{headers:{Accept:'application/json'},signal:ctl?ctl.signal:undefined})
 .then(function(r){if(!r.ok)throw new Error('off');return r.json();})
 .then(function(d){
-  clearTimeout(to); var posts=(d&&d.posts||[]).filter(function(p){return p&&p.img&&p.link;}).slice(0,6); if(posts.length<3) return;
+  clearTimeout(to); var https=function(u){return typeof u==='string'&&/^https:\/\//i.test(u);};            /* only plain https links and pictures are ever used */
+  var posts=(d&&d.posts||[]).filter(function(p){return p&&https(p.img)&&https(p.link);}).slice(0,6); if(posts.length<3) return;
   var sec=document.getElementById('instagram'),grid=document.getElementById('nrh-ig-grid'); grid.innerHTML='';
   posts.forEach(function(p){
     var a=document.createElement('a'); a.className='nrh-ig-tile'; a.href=p.link; a.target='_blank'; a.rel='noopener'; a.setAttribute('aria-label','View this post on Instagram');

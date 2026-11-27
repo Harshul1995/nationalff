@@ -399,3 +399,19 @@ main:focus,[tabindex="-1"]:focus{outline:0;box-shadow:none}
 /* Images carry width/height attributes (so the page does not jump while loading). When a stylesheet sets only one dimension, the other must follow the picture's own shape. */
 img{height:auto}
 #testimonials .testimonial-item .testimonial-img{height:auto}
+
+/* ===== Product tiles (list pages): centred eye, whole picture is the click target, no clipped hover lift ===== */
+section.nrh-portfolio .portfolio-item{overflow:visible}
+section.nrh-portfolio .portfolio-item figure .link-preview{left:50%;top:50%;right:auto;margin:-18px 0 0 -18px;display:flex;align-items:center;justify-content:center;-webkit-transform:scale(.72);transform:scale(.72);transition:opacity .2s linear,transform .2s ease,background .2s linear}
+section.nrh-portfolio .portfolio-item figure .link-preview i{padding:0;line-height:1;display:block}
+section.nrh-portfolio .portfolio-item figure:hover .link-preview,section.nrh-portfolio .portfolio-item figure .link-preview:focus-visible{left:50%;opacity:1;-webkit-transform:scale(1);transform:scale(1)}
+/* invisible hit area = the whole picture (the figure clips it), so a click or tap anywhere on the photo opens the preview */
+section.nrh-portfolio .portfolio-item figure .link-preview::after{content:"";position:absolute;left:50%;top:50%;width:1600px;height:1600px;margin:-800px 0 0 -800px}
+/* Touch screens have no hover: show the eye as a small corner hint, no stuck dimming or lifting after a tap */
+@media (hover:none){
+  section.nrh-portfolio .portfolio-item figure:hover img{opacity:1}
+  .portfolio-wrap:hover{transform:none}
+  .portfolio-wrap:hover figure img{transform:none}
+  section.nrh-portfolio .portfolio-item figure .link-preview{left:auto;top:auto;right:12px;bottom:12px;margin:0;opacity:.92;-webkit-transform:none;transform:none;background:rgba(255,255,255,.92)}
+  section.nrh-portfolio .portfolio-item figure:hover .link-preview{left:auto;right:12px}
+}
