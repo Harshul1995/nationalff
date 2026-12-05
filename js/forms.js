@@ -3,7 +3,9 @@
      1. Google Apps Script  (recommended - see tools/apps-script-mailer.gs and README)
      2. EmailJS             (optional)
      3. FormSubmit          (needs a one-time activation email)
-   If all fail the visitor gets a pre-filled WhatsApp link, so no enquiry is lost.
+   Phones: some mobile browsers will not let a page READ Google's reply (a CORS rule), even though the message is delivered.
+   When that happens the form sends once more in a way that does not need the reply, so a delivered message is never reported as lost.
+   If everything fails the visitor gets a pre-filled WhatsApp link and a tap-to-email link, so no enquiry is lost.
    Debug: open the site with ?debug=1 at the end of the address - the real error is shown under the form. */
 (function () {
   'use strict';
@@ -13,7 +15,7 @@
   var EJ_URL = 'https://api.emailjs.com/api/v1.0/email/send';
   var FS = 'https://formsubmit.co/ajax/' + TO;
   var FAIL = 'Sorry, we could not send your message. Please call us on +91 98252 90860 or +91 99989 70508.';
-  var VERSION = 'v4';
+  var VERSION = 'v5';
   var DEBUG = /[?&]debug=1/.test(location.search);
 
   function post(url, opts, ms) {
@@ -32,9 +34,18 @@
   /* each sender returns a promise; it rejects with Error(reason) on any failure */
   function sendAppsScript(f, isContact, log) {
     var p = fields(f, isContact); p.type = isContact ? 'contact' : 'newsletter';
-    return post(APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(p) })
+    var body = JSON.stringify(p);
+    return post(APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
       .then(function (r) { return r.json(); })
-      .then(function (d) { if (!d || d.ok !== true) throw new Error('script said: ' + JSON.stringify(d)); });
+      .then(function (d) { if (!d || d.ok !== true) throw new Error('script said: ' + JSON.stringify(d)); })
+      .catch(function (e) {
+        /* Only a browser-level failure (TypeError: network blocked or reply unreadable on this phone) gets the second try.
+           A real answer from the script ("busy", "invalid"), unreadable HTML or a timeout never counts as sent. */
+        if (!(e && e.name === 'TypeError')) throw e;
+        log.push('Google reply could not be read by this browser (' + e.message + ') - sending once more without needing the reply');
+        return post(APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body }, 15000)
+          .then(function (r2) { if (r2 && (r2.type === 'opaque' || r2.ok)) return 'blind'; throw new Error('no-cors send was not accepted'); });
+      });
   }
   function sendEmailJS(f, isContact, log) {
     return post(EJ_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -77,13 +88,17 @@
       chain.push(['FormSubmit', sendFormSubmit]);
       var errors = [];
       function run(i) {
-        return chain[i][1](f, isContact).then(function () { return chain[i][0]; }, function (e) {
+        return chain[i][1](f, isContact, errors).then(function (how) { return { via: chain[i][0], blind: how === 'blind' }; }, function (e) {
           var msg = chain[i][0] + ': ' + (e && e.message ? e.message : e); errors.push(msg); console.error('Send failed -', msg);
           if (i + 1 < chain.length) return run(i + 1);
           throw e;
         });
       }
-      run(0).then(function (via) { f.reset(); if (DEBUG) console.log('Sent via', via, '- forms.js', VERSION); say(true, okMsg); })
+      run(0).then(function (res) {
+          f.reset(); if (DEBUG) console.log('Sent via', res.via, res.blind ? '(unconfirmed)' : '', '- forms.js', VERSION);
+          say(true, okMsg + (res.blind && isContact ? ' If you do not hear back from us soon, please call or WhatsApp us on +91 98252 90860.' : ''));
+          if (st && DEBUG && res.blind) { var n = document.createElement('div'); n.style.cssText = 'font:12px/1.4 monospace;color:#444;margin-top:8px;text-align:left;white-space:pre-wrap'; n.textContent = 'DEBUG  forms.js ' + VERSION + '\nsent WITHOUT confirmation:\n' + errors.join('\n'); st.appendChild(n); }
+        })
         .catch(function () {
           say(false, FAIL);
           if (st && DEBUG) { var pre = document.createElement('div'); pre.style.cssText = 'font:12px/1.4 monospace;color:#444;margin-top:8px;text-align:left;white-space:pre-wrap'; pre.textContent = 'DEBUG  forms.js ' + VERSION + '\nroutes tried: ' + chain.map(function (c) { return c[0]; }).join(' > ') + '\n' + errors.join('\n'); st.appendChild(pre); }
@@ -96,6 +111,11 @@
           a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Send this enquiry on WhatsApp instead';
           a.style.cssText = 'display:inline-block;margin-top:8px;font-weight:700;text-decoration:underline';
           st.appendChild(document.createElement('br')); st.appendChild(a);
+          var m = document.createElement('a');
+          m.href = 'mailto:' + TO + '?subject=' + encodeURIComponent(subjectFor(true)) + '&body=' + encodeURIComponent(txt.slice(0, 1500));
+          m.textContent = 'Or send it by email';
+          m.style.cssText = 'display:inline-block;margin-top:8px;font-weight:700;text-decoration:underline';
+          st.appendChild(document.createElement('br')); st.appendChild(m);
         })
         .then(done);
     });
