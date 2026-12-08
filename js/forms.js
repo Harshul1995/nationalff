@@ -5,7 +5,8 @@
      3. FormSubmit          (needs a one-time activation email)
    Phones: some mobile browsers will not let a page READ Google's reply (a CORS rule), even though the message is delivered.
    When that happens the form sends once more in a way that does not need the reply, so a delivered message is never reported as lost.
-   If everything fails the visitor gets a pre-filled WhatsApp link and a tap-to-email link, so no enquiry is lost.
+   If the browser will not send it that way either (some iPhones), the form posts the message like a plain web form through a hidden frame.
+   If everything fails the visitor gets a pre-filled WhatsApp link, a tap-to-email link and a "Show details" link, so no enquiry is lost.
    Debug: open the site with ?debug=1 at the end of the address - the real error is shown under the form. */
 (function () {
   'use strict';
@@ -15,7 +16,7 @@
   var EJ_URL = 'https://api.emailjs.com/api/v1.0/email/send';
   var FS = 'https://formsubmit.co/ajax/' + TO;
   var FAIL = 'Sorry, we could not send your message. Please call us on +91 98252 90860 or +91 99989 70508.';
-  var VERSION = 'v5';
+  var VERSION = 'v6';
   var DEBUG = /[?&]debug=1/.test(location.search);
 
   function post(url, opts, ms) {
@@ -35,17 +36,42 @@
   function sendAppsScript(f, isContact, log) {
     var p = fields(f, isContact); p.type = isContact ? 'contact' : 'newsletter';
     var body = JSON.stringify(p);
-    return post(APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+    function note(msg, e) { log.push(msg + (e && e.message ? ' (' + e.name + ': ' + e.message + ')' : '')); }
+    return post(APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body }, 10000)
       .then(function (r) { return r.json(); })
       .then(function (d) { if (!d || d.ok !== true) throw new Error('script said: ' + JSON.stringify(d)); })
       .catch(function (e) {
-        /* Only a browser-level failure (TypeError: network blocked or reply unreadable on this phone) gets the second try.
-           A real answer from the script ("busy", "invalid"), unreadable HTML or a timeout never counts as sent. */
-        if (!(e && e.name === 'TypeError')) throw e;
-        log.push('Google reply could not be read by this browser (' + e.message + ') - sending once more without needing the reply');
-        return post(APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body }, 15000)
-          .then(function (r2) { if (r2 && (r2.type === 'opaque' || r2.ok)) return 'blind'; throw new Error('no-cors send was not accepted'); });
+        /* A browser-level failure (network blocked, reply unreadable on this phone, no answer) gets two more tries.
+           A real answer from the script ("busy", "invalid") or unreadable HTML never counts as sent. */
+        if (!(e && (e.name === 'TypeError' || e.name === 'AbortError'))) throw e;
+        note('step 1 failed: could not read Google\'s reply', e);
+        return post(APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body }, 8000)
+          .then(function (r2) { if (r2 && (r2.type === 'opaque' || r2.ok)) return 'blind'; throw new Error('no-cors send was not accepted'); })
+          .catch(function (e2) {
+            note('step 2 failed: plain send', e2);
+            return sendViaFrame(p, log);                       /* step 3: like a normal web form, through a hidden frame */
+          });
       });
+  }
+  /* Posts the enquiry to the Google script exactly like a classic HTML form (no fetch, so it also works where fetch is blocked).
+     The body is plain text that happens to be valid JSON (the form's name/value pair is split around the "=" sign). */
+  function sendViaFrame(p, log) {
+    return new Promise(function (resolve, reject) {
+      var name = 'nrh-sink-' + new Date().getTime() + '-' + Math.floor(Math.random() * 1000), json = JSON.stringify(p), stage = 0, finished = false, timer;
+      var ifr = document.createElement('iframe'); ifr.name = name; ifr.id = name; ifr.title = 'Message delivery'; ifr.tabIndex = -1;
+      ifr.setAttribute('aria-hidden', 'true'); ifr.style.cssText = 'position:absolute;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+      var form = document.createElement('form'); form.method = 'POST'; form.action = APPS_SCRIPT_URL; form.target = name; form.enctype = 'text/plain'; form.acceptCharset = 'UTF-8'; form.style.display = 'none';
+      var inp = document.createElement('input'); inp.type = 'hidden'; inp.name = json.slice(0, -1) + ',"pad":"'; inp.value = '"}'; form.appendChild(inp);
+      function end(ok, err) {
+        if (finished) return; finished = true; clearTimeout(timer);
+        setTimeout(function () { try { document.body.removeChild(ifr); document.body.removeChild(form); } catch (x) { /* already gone */ } }, 2000);
+        if (ok) { log.push('step 3 used: hidden-frame form post (delivery cannot be confirmed)'); resolve('blind'); } else { log.push('step 3 failed: ' + err.message); reject(err); }
+      }
+      function go() { if (stage !== 0) return; stage = 1; timer = setTimeout(function () { end(false, new Error('hidden-frame post got no answer in 9 seconds')); }, 9000); try { form.submit(); } catch (x) { end(false, x); } }
+      ifr.addEventListener('load', function () { if (stage === 0) go(); else if (stage === 1) end(true); });   /* 1st load = empty frame ready, 2nd = Google answered */
+      document.body.appendChild(ifr); document.body.appendChild(form);
+      setTimeout(go, 400);                                      /* some browsers never announce the empty frame */
+    });
   }
   function sendEmailJS(f, isContact, log) {
     return post(EJ_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -101,8 +127,19 @@
         })
         .catch(function () {
           say(false, FAIL);
+          function addDetails() {
+            if (!st) return;
+            var dl = document.createElement('a'); dl.href = '#'; dl.textContent = 'Show details'; dl.style.cssText = 'display:inline-block;margin-top:10px;font-size:13px;color:#666;text-decoration:underline';
+            var dd = null;
+            dl.addEventListener('click', function (ev2) {
+              ev2.preventDefault(); if (dd) { dd.style.display = dd.style.display === 'none' ? 'block' : 'none'; return; }
+              dd = document.createElement('div'); dd.style.cssText = 'font:12px/1.45 monospace;color:#444;margin-top:8px;text-align:left;white-space:pre-wrap;word-break:break-word';
+              dd.textContent = 'forms.js ' + VERSION + '\n' + (navigator.userAgent || '').slice(0, 140) + '\n' + errors.join('\n'); st.appendChild(dd);
+            });
+            st.appendChild(document.createElement('br')); st.appendChild(dl);
+          }
           if (st && DEBUG) { var pre = document.createElement('div'); pre.style.cssText = 'font:12px/1.4 monospace;color:#444;margin-top:8px;text-align:left;white-space:pre-wrap'; pre.textContent = 'DEBUG  forms.js ' + VERSION + '\nroutes tried: ' + chain.map(function (c) { return c[0]; }).join(' > ') + '\n' + errors.join('\n'); st.appendChild(pre); }
-          if (!isContact || !st) return;
+          if (!isContact || !st) { addDetails(); return; }
           /* Never lose a lead: offer the same enquiry, pre-filled, on WhatsApp. The form is not reset, so values are intact. */
           var txt = 'Hello, I am ' + val(f, 'name') + '. ' + (val(f, 'interest') ? 'Interested in: ' + val(f, 'interest') + '. ' : '') + val(f, 'message') +
                     (val(f, 'phone') ? ' Phone: ' + val(f, 'phone') + '.' : '') + (val(f, 'email') ? ' Email: ' + val(f, 'email') : '');
@@ -116,6 +153,7 @@
           m.textContent = 'Or send it by email';
           m.style.cssText = 'display:inline-block;margin-top:8px;font-weight:700;text-decoration:underline';
           st.appendChild(document.createElement('br')); st.appendChild(m);
+          addDetails();
         })
         .then(done);
     });
