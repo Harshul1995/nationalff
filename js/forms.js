@@ -16,7 +16,10 @@
   var EJ_URL = 'https://api.emailjs.com/api/v1.0/email/send';
   var FS = 'https://formsubmit.co/ajax/' + TO;
   var FAIL = 'Sorry, we could not send your message. Please call us on +91 98252 90860 or +91 99989 70508.';
-  var VERSION = 'v6';
+  var FAIL_CONTACT = 'We could not send this automatically. Please send it with one tap below (your message is already filled in), or call us on +91 98252 90860 / +91 99989 70508.';
+  var VERSION = 'v7';
+  var violations = [];                                       /* anything the browser blocked because of the site security policy */
+  try { document.addEventListener('securitypolicyviolation', function (e) { if (violations.length < 8) violations.push((e.violatedDirective || e.effectiveDirective || '?') + ' blocked ' + String(e.blockedURI || '?').slice(0, 90)); }); } catch (x) { /* very old browser */ }
   var DEBUG = /[?&]debug=1/.test(location.search);
 
   function post(url, opts, ms) {
@@ -33,6 +36,18 @@
   }
 
   /* each sender returns a promise; it rejects with Error(reason) on any failure */
+  /* One-tap reachability check shown under "Show details": can this phone reach each outside service at all? */
+  function probe(label, url, mode) {
+    return new Promise(function (resolve) {
+      var t0 = new Date().getTime(), done = false;
+      var to = setTimeout(function () { if (!done) { done = true; resolve(label + ': no answer in 6 seconds'); } }, 6000);
+      fetch(url, { mode: mode || 'no-cors', cache: 'no-store' }).then(function () {
+        if (!done) { done = true; clearTimeout(to); resolve(label + ': reachable (' + (new Date().getTime() - t0) + ' ms)'); }
+      }, function (e) {
+        if (!done) { done = true; clearTimeout(to); resolve(label + ': FAILED (' + (e && e.message ? e.message : e) + ')'); }
+      });
+    });
+  }
   function sendAppsScript(f, isContact, log) {
     var p = fields(f, isContact); p.type = isContact ? 'contact' : 'newsletter';
     var body = JSON.stringify(p);
@@ -126,33 +141,40 @@
           if (st && DEBUG && res.blind) { var n = document.createElement('div'); n.style.cssText = 'font:12px/1.4 monospace;color:#444;margin-top:8px;text-align:left;white-space:pre-wrap'; n.textContent = 'DEBUG  forms.js ' + VERSION + '\nsent WITHOUT confirmation:\n' + errors.join('\n'); st.appendChild(n); }
         })
         .catch(function () {
-          say(false, FAIL);
+          say(false, isContact ? FAIL_CONTACT : FAIL);
           function addDetails() {
             if (!st) return;
-            var dl = document.createElement('a'); dl.href = '#'; dl.textContent = 'Show details'; dl.style.cssText = 'display:inline-block;margin-top:10px;font-size:13px;color:#666;text-decoration:underline';
+            var dl = document.createElement('a'); dl.href = '#'; dl.textContent = 'Show details'; dl.style.cssText = 'display:inline-block;margin-top:14px;font-size:13px;color:#666;text-decoration:underline';
             var dd = null;
             dl.addEventListener('click', function (ev2) {
               ev2.preventDefault(); if (dd) { dd.style.display = dd.style.display === 'none' ? 'block' : 'none'; return; }
               dd = document.createElement('div'); dd.style.cssText = 'font:12px/1.45 monospace;color:#444;margin-top:8px;text-align:left;white-space:pre-wrap;word-break:break-word';
-              dd.textContent = 'forms.js ' + VERSION + '\n' + (navigator.userAgent || '').slice(0, 140) + '\n' + errors.join('\n'); st.appendChild(dd);
+              var head = 'forms.js ' + VERSION + '\n' + (navigator.userAgent || '').slice(0, 140) + '\n' + errors.join('\n') +
+                         '\nsecurity-policy blocks: ' + (violations.length ? '\n  ' + violations.join('\n  ') : 'none recorded') + '\nconnection test:';
+              dd.textContent = head; st.appendChild(dd);
+              var lines = [];
+              function show() { dd.textContent = head + '\n  ' + lines.join('\n  '); }
+              [['this website', 'data/reviews.json', 'same-origin'], ['Google script site', 'https://script.google.com/'], ['Google reply host', 'https://script.googleusercontent.com/'], ['FormSubmit', 'https://formsubmit.co/']].forEach(function (t) {
+                probe(t[0], t[1], t[2]).then(function (line) { lines.push(line); show(); });
+              });
             });
             st.appendChild(document.createElement('br')); st.appendChild(dl);
           }
           if (st && DEBUG) { var pre = document.createElement('div'); pre.style.cssText = 'font:12px/1.4 monospace;color:#444;margin-top:8px;text-align:left;white-space:pre-wrap'; pre.textContent = 'DEBUG  forms.js ' + VERSION + '\nroutes tried: ' + chain.map(function (c) { return c[0]; }).join(' > ') + '\n' + errors.join('\n'); st.appendChild(pre); }
           if (!isContact || !st) { addDetails(); return; }
-          /* Never lose a lead: offer the same enquiry, pre-filled, on WhatsApp. The form is not reset, so values are intact. */
+          /* Never lose a lead: offer the same enquiry, pre-filled, on WhatsApp and by email. The form is not reset, so values are intact. */
           var txt = 'Hello, I am ' + val(f, 'name') + '. ' + (val(f, 'interest') ? 'Interested in: ' + val(f, 'interest') + '. ' : '') + val(f, 'message') +
                     (val(f, 'phone') ? ' Phone: ' + val(f, 'phone') + '.' : '') + (val(f, 'email') ? ' Email: ' + val(f, 'email') : '');
+          var box = document.createElement('div'); box.style.cssText = 'margin:14px auto 0;max-width:340px';
           var a = document.createElement('a');
           a.href = 'https://wa.me/919825290860?text=' + encodeURIComponent(txt);
-          a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Send this enquiry on WhatsApp instead';
-          a.style.cssText = 'display:inline-block;margin-top:8px;font-weight:700;text-decoration:underline';
-          st.appendChild(document.createElement('br')); st.appendChild(a);
+          a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Send on WhatsApp';
+          a.style.cssText = 'display:block;padding:13px 18px;border-radius:50px;background:#0f8546;color:#fff;font-weight:700;text-decoration:none;text-align:center;margin-bottom:10px';
           var m = document.createElement('a');
           m.href = 'mailto:' + TO + '?subject=' + encodeURIComponent(subjectFor(true)) + '&body=' + encodeURIComponent(txt.slice(0, 1500));
-          m.textContent = 'Or send it by email';
-          m.style.cssText = 'display:inline-block;margin-top:8px;font-weight:700;text-decoration:underline';
-          st.appendChild(document.createElement('br')); st.appendChild(m);
+          m.textContent = 'Send by email';
+          m.style.cssText = 'display:block;padding:11px 18px;border-radius:50px;border:2px solid #0f8546;background:#fff;color:#0b7a3d;font-weight:700;text-decoration:none;text-align:center';
+          box.appendChild(a); box.appendChild(m); st.appendChild(box);
           addDetails();
         })
         .then(done);

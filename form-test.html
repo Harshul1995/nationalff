@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Form connection test</title>
+<style>body{font:16px/1.5 -apple-system,"Segoe UI",Arial,sans-serif;margin:0;padding:18px;background:#f7f9f8;color:#1d2b33}h1{font-size:22px;margin:0 0 8px}p{margin:0 0 12px}button{font:700 17px Arial,sans-serif;padding:14px 26px;border:0;border-radius:50px;background:#0f8546;color:#fff}button[disabled]{opacity:.55}pre{white-space:pre-wrap;word-break:break-word;background:#fff;border:1px solid #d9e6df;border-radius:12px;padding:14px;font:13px/1.55 ui-monospace,Menlo,monospace}a{color:#0b7a3d}</style></head>
+<body>
+<h1>Form connection test</h1>
+<p>This page checks, one step at a time, whether this phone can reach the services the website's contact form uses, and which sending methods work. It has no security policy, so it also tells us whether that policy is involved.</p>
+<p><b>It sends up to 3 test emails</b> to the shop inbox (name "FORM TEST") - please ignore them. It takes about 1 minute. When it says DONE, take a screenshot of the whole result.</p>
+<p><button id="go" type="button">Run the test</button></p>
+<pre id="out">Press the button.</pre>
+<p><a href="index.html#contact">Back to the website</a></p>
+<script>
+(function () {
+  'use strict';
+  var GS = 'https://script.google.com/macros/s/AKfycbyE_Dh7rlZxezghLY6tMvsVT_4WS6wniQgH9Q1rDjUVtNs3lk2788VrYMcR_CQhPaOVlQ/exec';
+  var out = document.getElementById('out'), btn = document.getElementById('go'), lines = [];
+  function log(s) { lines.push(s); out.textContent = lines.join('\n'); }
+  function now() { return new Date().getTime(); }
+  function withTimeout(promise, limit) {
+    return new Promise(function (resolve, reject) {
+      var done = false, t = setTimeout(function () { if (!done) { done = true; reject(new Error('no answer in ' + (limit / 1000) + ' seconds')); } }, limit);
+      promise.then(function (v) { if (!done) { done = true; clearTimeout(t); resolve(v); } }, function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } });
+    });
+  }
+  function step(title, fn) {
+    var t0 = now();
+    return fn().then(function (r) { log('  OK    ' + title + ' -> ' + r + ' (' + (now() - t0) + ' ms)'); return true; },
+      function (e) { log('  FAIL  ' + title + ' -> ' + (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : e) + ' (' + (now() - t0) + ' ms)'); return false; });
+  }
+  function payload(tag) { return { type: 'contact', name: 'FORM TEST', email: 'form-test@example.com', phone: '', interest: 'test', message: 'FORM TEST ' + tag + ' sent ' + new Date().toISOString() + ' - please ignore' }; }
+  function frameSend(p) {
+    return new Promise(function (resolve, reject) {
+      var name = 'sink' + now(), json = JSON.stringify(p), stage = 0, finished = false, timer;
+      var ifr = document.createElement('iframe'); ifr.name = name; ifr.style.cssText = 'position:absolute;width:1px;height:1px;border:0;opacity:0';
+      var form = document.createElement('form'); form.method = 'POST'; form.action = GS; form.target = name; form.enctype = 'text/plain'; form.acceptCharset = 'UTF-8'; form.style.display = 'none';
+      var inp = document.createElement('input'); inp.type = 'hidden'; inp.name = json.slice(0, -1) + ',"pad":"'; inp.value = '"}'; form.appendChild(inp);
+      function end(ok, err) { if (finished) return; finished = true; clearTimeout(timer); if (ok) resolve('the frame finished loading Google\'s answer'); else reject(err); }
+      function go() { if (stage !== 0) return; stage = 1; timer = setTimeout(function () { end(false, new Error('no answer in 9 seconds')); }, 9000); try { form.submit(); } catch (x) { end(false, x); } }
+      ifr.addEventListener('load', function () { if (stage === 0) go(); else if (stage === 1) end(true); });
+      document.body.appendChild(ifr); document.body.appendChild(form); setTimeout(go, 400);
+    });
+  }
+  function run() {
+    btn.disabled = true; lines = [];
+    log('FORM CONNECTION TEST (page v1)');
+    log('time: ' + new Date().toString());
+    log('phone/browser: ' + navigator.userAgent);
+    log('online: ' + navigator.onLine + (navigator.connection ? '   connection: ' + (navigator.connection.effectiveType || '?') : ''));
+    log('\n1) CAN THIS PHONE REACH EACH SERVICE?');
+    var probes = [['this website', 'data/reviews.json?x=' + now(), 'same-origin'], ['Google Fonts (control)', 'https://fonts.googleapis.com/'], ['Google script site', 'https://script.google.com/'], ['Google reply host', 'https://script.googleusercontent.com/'], ['FormSubmit', 'https://formsubmit.co/'], ['EmailJS', 'https://api.emailjs.com/']];
+    var chain = Promise.resolve();
+    probes.forEach(function (p) { chain = chain.then(function () { return step(p[0], function () { return withTimeout(fetch(p[1], { mode: p[2] || 'no-cors', cache: 'no-store' }), 7000).then(function () { return 'reachable'; }); }); }); });
+    chain = chain.then(function () { log('\n2) SEND TESTS (each may deliver one "FORM TEST" email to the shop inbox)'); });
+    chain = chain.then(function () { return step('A. normal send, readable reply', function () { return withTimeout(fetch(GS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload('A')) }), 10000).then(function (r) { return r.json(); }).then(function (d) { if (!d || d.ok !== true) throw new Error('script said ' + JSON.stringify(d)); return 'the script answered OK'; }); }); });
+    chain = chain.then(function () { return step('B. send without needing the reply (no-cors)', function () { return withTimeout(fetch(GS, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload('B')) }), 10000).then(function (r) { return 'the request left the phone (' + r.type + ')'; }); }); });
+    chain = chain.then(function () { return step('C. hidden-frame form post', function () { return frameSend(payload('C')); }); });
+    chain = chain.then(function () {
+      return step('D. FormSubmit backup', function () {
+        var fd = new FormData(); fd.append('name', 'FORM TEST'); fd.append('email', 'form-test@example.com'); fd.append('message', 'FORM TEST D - please ignore'); fd.append('_captcha', 'false');
+        return withTimeout(fetch('https://formsubmit.co/ajax/newnational_furnishing@yahoo.com', { method: 'POST', headers: { Accept: 'application/json' }, body: fd }), 12000).then(function (r) { return r.json(); }).then(function (d) { return 'FormSubmit answered: ' + JSON.stringify(d).slice(0, 90); });
+      });
+    });
+    chain.then(function () {
+      log('\nDONE. Please take a screenshot of this whole page and send it.');
+      log('How to read it: in part 1, FAILED or "no answer" on the Google lines means this phone or its network blocks Google\'s form script. If part 1 is fine but A, B and C fail, a browser rule is stopping the sends.');
+      btn.disabled = false;
+    });
+  }
+  btn.addEventListener('click', run);
+})();
+</script>
+</body></html>

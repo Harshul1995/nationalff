@@ -62,6 +62,12 @@ This is a static site: there is no server, database, admin login or user account
 4. Never share these logins; remove anyone you no longer work with.
 Known item: jQuery 3.2.1 / Bootstrap 4.0.0 in `lib/` are old (public weaknesses need attacker-controlled text on the page, which this site never has, and the policy blocks the rest). Upgrade them together in a test copy and check every page before publishing.
 
+## If the contact form does not send from someone's phone
+1. On that phone open `nationalrexine.in/form-test.html` and press "Run the test" (it sends up to 3 test emails named "FORM TEST"). The screenshot shows which services the phone can reach and which sending methods work.
+2. On the form itself, after a failed send tap "Show details": it lists the steps that failed, anything the site security policy blocked, and a live connection test.
+3. Customers whose phone cannot send automatically get two big buttons (WhatsApp and email) with their message already filled in, so the enquiry still reaches the shop.
+`form-test.html` is not linked from the site and tells search engines to ignore it. You can delete it when you no longer need it.
+
 ## Notes
 - Linux is case-sensitive: keep file names and links identical in case.
 - `pp.htm` / `term.htm` are redirect stubs for old URLs from the previous ASP.NET site.
